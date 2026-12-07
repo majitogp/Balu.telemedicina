@@ -35,7 +35,21 @@ const CONFIG_VOZ_INFANTIL = {
 };
 
 // ============================================================================
-// BASE DE DATOS LOCAL Y GESTIÓN DE CONTROL DE ACCESO (LOCALSTORAGE)
+// CONFIGURACIÓN FIREBASE (CLOUD FIRESTORE PARA MULTI-DISPOSITIVO EN TIEMPO REAL)
+// ============================================================================
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBnkE4bXpgJqB5t7-al8PWJfhKLEbjDRn8",
+  authDomain: "telemedicina-f8e77.firebaseapp.com",
+  projectId: "telemedicina-f8e77",
+  storageBucket: "telemedicina-f8e77.firebasestorage.app",
+  messagingSenderId: "1099499223457",
+  appId: "1:1099499223457:web:8501ae7a9213201ea0f3e0"
+};
+
+let firestoreDb = null;
+
+// ============================================================================
+// BASE DE DATOS LOCAL + SINCRONIZACIÓN EN LA NUBE (LOCALSTORAGE + FIRESTORE)
 // ============================================================================
 const DB = {
   KEYS: {
@@ -48,6 +62,296 @@ const DB = {
     POST_ITS: 'balu_post_its',
     CHAT_MESSAGES: 'balu_chat_messages',
   },
+  _notifiedAppts: new Set(),
+  _notifiedPostIts: new Set(),
+  _notifiedChats: new Set(),
+  _cloudListenersAttached: false,
+
+  initFirebase() {
+    if (firestoreDb) return firestoreDb;
+    try {
+      if (typeof firebase !== 'undefined' && firebase.initializeApp) {
+        if (!firebase.apps || firebase.apps.length === 0) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        firestoreDb = firebase.firestore();
+        console.log("☁️ Firebase Cloud Firestore conectado (proyecto:", FIREBASE_CONFIG.projectId, ")");
+      }
+    } catch (e) {
+      console.warn("⚠️ No se pudo inicializar Firebase Firestore:", e);
+    }
+    return firestoreDb;
+  },
+
+  cloudSaveUser(user) {
+    if (!firestoreDb || !user || !user.id) return;
+    try {
+      firestoreDb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true })
+        .catch(err => console.warn("⚠️ Error guardando usuario en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudSaveSession(childId, sessionData) {
+    if (!firestoreDb || !childId || !sessionData || !sessionData.id) return;
+    try {
+      const docPayload = JSON.parse(JSON.stringify({
+        ...sessionData,
+        childId: String(childId),
+        createdAtMs: sessionData.createdAtMs || Date.now()
+      }));
+      firestoreDb.collection('sessions').doc(String(sessionData.id)).set(docPayload, { merge: true })
+        .catch(err => console.warn("⚠️ Error guardando sesión en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudSaveDoctorLinks(doctorUsername, childIds) {
+    if (!firestoreDb || !doctorUsername) return;
+    try {
+      firestoreDb.collection('doctor_links').doc(String(doctorUsername)).set({
+        doctorUsername: String(doctorUsername),
+        childIds: Array.isArray(childIds) ? childIds : []
+      }, { merge: true }).catch(err => console.warn("⚠️ Error guardando vínculos en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudSaveNotes(childId, text) {
+    if (!firestoreDb || !childId) return;
+    try {
+      firestoreDb.collection('clinical_notes').doc(String(childId)).set({
+        childId: String(childId),
+        text: text || '',
+        updatedAt: Date.now()
+      }, { merge: true }).catch(err => console.warn("⚠️ Error guardando notas en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudSaveAppointment(childId, apptData) {
+    if (!firestoreDb || !childId || !apptData) return;
+    try {
+      firestoreDb.collection('appointments').doc(String(childId)).set(JSON.parse(JSON.stringify({
+        ...apptData,
+        childId: String(childId),
+        updatedAt: apptData.updatedAt || Date.now()
+      })), { merge: true }).catch(err => console.warn("⚠️ Error guardando cita en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudDeleteAppointment(childId) {
+    if (!firestoreDb || !childId) return;
+    try {
+      firestoreDb.collection('appointments').doc(String(childId)).delete()
+        .catch(err => console.warn("⚠️ Error eliminando cita en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudSavePostIt(childId, postIt) {
+    if (!firestoreDb || !childId || !postIt) return;
+    try {
+      firestoreDb.collection('post_its').doc(String(childId)).set(JSON.parse(JSON.stringify({
+        ...postIt,
+        childId: String(childId)
+      })), { merge: true }).catch(err => console.warn("⚠️ Error guardando post-it en Firestore:", err));
+    } catch (e) {}
+  },
+
+  cloudSaveChatMessage(childId, msg) {
+    if (!firestoreDb || !childId || !msg || !msg.id) return;
+    try {
+      firestoreDb.collection('chat_messages').doc(String(msg.id)).set(JSON.parse(JSON.stringify({
+        ...msg,
+        childId: String(childId)
+      })), { merge: true }).catch(err => console.warn("⚠️ Error guardando chat en Firestore:", err));
+    } catch (e) {}
+  },
+
+  async cloudFindChildByPairingCode(code) {
+    if (!firestoreDb || !code) return null;
+    try {
+      const snap = await firestoreDb.collection('users')
+        .where('role', '==', 'child')
+        .where('pairingCode', '==', code.toUpperCase())
+        .limit(1)
+        .get();
+      if (!snap.empty) {
+        const child = snap.docs[0].data();
+        const users = this.getUsers();
+        const idx = users.findIndex(u => u.id === child.id);
+        if (idx >= 0) users[idx] = child;
+        else users.push(child);
+        localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
+        return child;
+      }
+    } catch (e) {}
+    return null;
+  },
+
+  applyUsersSnapshot(snapshot) {
+    const cloudUsers = [];
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      if (data && data.id) cloudUsers.push(data);
+    });
+    if (cloudUsers.length > 0) {
+      const localUsers = this.getUsers();
+      const map = new Map();
+      localUsers.forEach(u => { if (u && u.id) map.set(u.id, u); });
+      cloudUsers.forEach(u => { map.set(u.id, u); });
+      localStorage.setItem(this.KEYS.USERS, JSON.stringify(Array.from(map.values())));
+    }
+  },
+
+  applySessionsSnapshot(snapshot) {
+    const grouped = {};
+    snapshot.forEach(doc => {
+      const s = doc.data();
+      if (!s || !s.childId) return;
+      if (!grouped[s.childId]) grouped[s.childId] = [];
+      grouped[s.childId].push(s);
+    });
+    Object.keys(grouped).forEach(cid => {
+      grouped[cid].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    });
+    const current = JSON.parse(localStorage.getItem(this.KEYS.SESSIONS) || '{}');
+    const merged = { ...current, ...grouped };
+    localStorage.setItem(this.KEYS.SESSIONS, JSON.stringify(merged));
+  },
+
+  applyLinksSnapshot(snapshot) {
+    const links = JSON.parse(localStorage.getItem(this.KEYS.DOCTOR_LINKS) || '{}');
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      if (data && data.doctorUsername) {
+        links[data.doctorUsername] = Array.isArray(data.childIds) ? data.childIds : [];
+      }
+    });
+    localStorage.setItem(this.KEYS.DOCTOR_LINKS, JSON.stringify(links));
+  },
+
+  applyNotesSnapshot(snapshot) {
+    const notes = JSON.parse(localStorage.getItem(this.KEYS.CLINICAL_NOTES) || '{}');
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      if (data && data.childId !== undefined) {
+        notes[data.childId] = data.text || '';
+      }
+    });
+    localStorage.setItem(this.KEYS.CLINICAL_NOTES, JSON.stringify(notes));
+  },
+
+  applyAppointmentsSnapshot(snapshot) {
+    const appts = {};
+    snapshot.forEach(doc => {
+      const a = doc.data();
+      if (a && a.childId) {
+        appts[a.childId] = a;
+        if (a.pairingCode) appts[a.pairingCode.toUpperCase()] = a;
+      }
+    });
+    localStorage.setItem(this.KEYS.APPOINTMENTS, JSON.stringify(appts));
+  },
+
+  applyPostItsSnapshot(snapshot) {
+    const postIts = JSON.parse(localStorage.getItem(this.KEYS.POST_ITS) || '{}');
+    snapshot.forEach(doc => {
+      const p = doc.data();
+      if (p && p.childId) {
+        postIts[p.childId] = p;
+        if (p.pairingCode) postIts[p.pairingCode.toUpperCase()] = p;
+      }
+    });
+    localStorage.setItem(this.KEYS.POST_ITS, JSON.stringify(postIts));
+  },
+
+  applyChatSnapshot(snapshot) {
+    const grouped = {};
+    snapshot.forEach(doc => {
+      const m = doc.data();
+      if (!m || !m.childId) return;
+      if (!grouped[m.childId]) grouped[m.childId] = [];
+      grouped[m.childId].push(m);
+    });
+    Object.keys(grouped).forEach(cid => {
+      grouped[cid].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    });
+    const current = JSON.parse(localStorage.getItem(this.KEYS.CHAT_MESSAGES) || '{}');
+    const merged = { ...current, ...grouped };
+    localStorage.setItem(this.KEYS.CHAT_MESSAGES, JSON.stringify(merged));
+  },
+
+  attachCloudListeners() {
+    if (!firestoreDb || this._cloudListenersAttached) return;
+    this._cloudListenersAttached = true;
+
+    let initialUsers = true;
+    firestoreDb.collection('users').onSnapshot(snap => {
+      this.applyUsersSnapshot(snap);
+      if (initialUsers) { initialUsers = false; return; }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('users');
+    }, () => {});
+
+    let initialSessions = true;
+    firestoreDb.collection('sessions').onSnapshot(snap => {
+      this.applySessionsSnapshot(snap);
+      if (initialSessions) { initialSessions = false; return; }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('sessions');
+    }, () => {});
+
+    let initialLinks = true;
+    firestoreDb.collection('doctor_links').onSnapshot(snap => {
+      this.applyLinksSnapshot(snap);
+      if (initialLinks) { initialLinks = false; return; }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('doctor_links');
+    }, () => {});
+
+    let initialNotes = true;
+    firestoreDb.collection('clinical_notes').onSnapshot(snap => {
+      this.applyNotesSnapshot(snap);
+      if (initialNotes) { initialNotes = false; return; }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('clinical_notes');
+    }, () => {});
+
+    let initialAppts = true;
+    firestoreDb.collection('appointments').onSnapshot(snap => {
+      this.applyAppointmentsSnapshot(snap);
+      if (initialAppts) {
+        initialAppts = false;
+        snap.forEach(d => {
+          const a = d.data();
+          if (a && a.childId) this._notifiedAppts.add(`${a.childId}_${a.updatedAt || a.scheduledAt || ''}`);
+        });
+        return;
+      }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('appointments');
+    }, () => {});
+
+    let initialPostIts = true;
+    firestoreDb.collection('post_its').onSnapshot(snap => {
+      this.applyPostItsSnapshot(snap);
+      if (initialPostIts) {
+        initialPostIts = false;
+        snap.forEach(d => {
+          const p = d.data();
+          if (p && p.childId) this._notifiedPostIts.add(`${p.childId}_${p.timestamp || ''}`);
+        });
+        return;
+      }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('post_its');
+    }, () => {});
+
+    let initialChats = true;
+    firestoreDb.collection('chat_messages').onSnapshot(snap => {
+      this.applyChatSnapshot(snap);
+      if (initialChats) {
+        initialChats = false;
+        snap.forEach(d => {
+          const m = d.data();
+          if (m && m.id) this._notifiedChats.add(m.id);
+        });
+        return;
+      }
+      if (typeof onCloudSyncUpdate === 'function') onCloudSyncUpdate('chat_messages');
+    }, () => {});
+  },
 
   async init() {
     // 1. Blindar almacenamiento del navegador como persistente (evita que el navegador limpie datos en baja memoria)
@@ -57,7 +361,7 @@ const DB = {
       }).catch(() => {});
     }
 
-    // 2. Intentar cargar desde el archivo físico datos_clinicos.json del servidor local
+    // 2. Intentar cargar desde el archivo físico datos_clinicos.json del servidor local (si existe)
     try {
       const resp = await fetch('/api/load-database');
       if (resp.ok) {
@@ -74,6 +378,33 @@ const DB = {
         }
       }
     } catch (e) {}
+
+    // 2b. Conectar con Firebase Cloud Firestore y descargar estado inicial en tiempo real
+    const fdb = this.initFirebase();
+    if (fdb) {
+      try {
+        const [uSnap, sSnap, lSnap, nSnap, aSnap, pSnap, cSnap] = await Promise.all([
+          fdb.collection('users').get(),
+          fdb.collection('sessions').get(),
+          fdb.collection('doctor_links').get(),
+          fdb.collection('clinical_notes').get(),
+          fdb.collection('appointments').get(),
+          fdb.collection('post_its').get(),
+          fdb.collection('chat_messages').get()
+        ]);
+        this.applyUsersSnapshot(uSnap);
+        this.applySessionsSnapshot(sSnap);
+        this.applyLinksSnapshot(lSnap);
+        this.applyNotesSnapshot(nSnap);
+        this.applyAppointmentsSnapshot(aSnap);
+        this.applyPostItsSnapshot(pSnap);
+        this.applyChatSnapshot(cSnap);
+        console.log("☁️ Datos sincronizados desde Cloud Firestore:", uSnap.size, "usuarios,", sSnap.size, "sesiones.");
+        this.attachCloudListeners();
+      } catch (err) {
+        console.warn("⚠️ Error al sincronizar estado inicial con Firestore:", err);
+      }
+    }
 
     // 3. Purga completa de cuentas demo anteriores (Mateo García, Sofía Morales, Carlos García, dr.garcia)
     const DEMO_PURGE_FLAG = 'balu_demo_accounts_purged_v3';
@@ -233,6 +564,7 @@ const DB = {
 
     users.push(newChild);
     localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
+    this.cloudSaveUser(newChild);
     this.syncToDisk();
     return { success: true, child: newChild };
   },
@@ -285,6 +617,7 @@ const DB = {
     users.push(newParent);
     localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
     this.setCurrentUser(newParent);
+    this.cloudSaveUser(newParent);
     this.syncToDisk();
     return { success: true, parent: newParent };
   },
@@ -349,6 +682,8 @@ const DB = {
     }
 
     localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
+    this.cloudSaveUser(newChild);
+    this.cloudSaveUser(parent);
     this.syncToDisk();
     return { success: true, parent, child: newChild };
   },
@@ -426,6 +761,7 @@ const DB = {
       child.hasCompletedOnboarding = true;
       localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
       this.setCurrentUser(child);
+      this.cloudSaveUser(child);
       this.syncToDisk();
       return child;
     }
@@ -441,6 +777,7 @@ const DB = {
       child.profilePhoto = chosenPhoto;
       localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
       this.setCurrentUser(child);
+      this.cloudSaveUser(child);
       this.syncToDisk();
       return child;
     }
@@ -454,6 +791,7 @@ const DB = {
       child.companionAvatar = companionId || 'bear';
       localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
       this.setCurrentUser(child);
+      this.cloudSaveUser(child);
       this.syncToDisk();
       return child;
     }
@@ -536,6 +874,8 @@ const DB = {
     localStorage.setItem(this.KEYS.DOCTOR_LINKS, JSON.stringify(links));
 
     this.setCurrentUser(newDoctor);
+    this.cloudSaveUser(newDoctor);
+    this.cloudSaveDoctorLinks(newDoctor.username, []);
     this.syncToDisk();
     return { success: true, doctor: newDoctor };
   },
@@ -626,6 +966,7 @@ const DB = {
     if (idx !== -1) {
       users[idx].password = newPassword.trim();
       localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
+      this.cloudSaveUser(users[idx]);
       this.syncToDisk();
       return users[idx];
     }
@@ -643,7 +984,10 @@ const DB = {
     let users = this.getUsers();
     let child = users.find(u => u.role === 'child' && u.pairingCode && u.pairingCode.toUpperCase() === code);
 
-    // 1. Si no está en memoria local, buscar en el archivo central del servidor (datos_clinicos.json)
+    // 1. Si no está en memoria local, buscar en Cloud Firestore o en el servidor local
+    if (!child) {
+      child = await this.cloudFindChildByPairingCode(code);
+    }
     if (!child) {
       try {
         const resp = await fetch('/api/load-database');
@@ -692,6 +1036,7 @@ const DB = {
       links[doctorUsername].push(child.id);
       localStorage.setItem(this.KEYS.DOCTOR_LINKS, JSON.stringify(links));
     }
+    this.cloudSaveDoctorLinks(doctorUsername, links[doctorUsername]);
     this.syncToDisk();
     return { success: true, child };
   },
@@ -704,8 +1049,10 @@ const DB = {
   saveSession(childId, sessionData) {
     const all = JSON.parse(localStorage.getItem(this.KEYS.SESSIONS) || '{}');
     if (!all[childId]) all[childId] = [];
-    all[childId].unshift(sessionData); // Primero la más reciente
+    const enrichedSession = { ...sessionData, createdAtMs: sessionData.createdAtMs || Date.now() };
+    all[childId].unshift(enrichedSession); // Primero la más reciente
     localStorage.setItem(this.KEYS.SESSIONS, JSON.stringify(all));
+    this.cloudSaveSession(childId, enrichedSession);
     this.syncToDisk();
   },
 
@@ -718,6 +1065,7 @@ const DB = {
     const notes = JSON.parse(localStorage.getItem(this.KEYS.CLINICAL_NOTES) || '{}');
     notes[childId] = text;
     localStorage.setItem(this.KEYS.CLINICAL_NOTES, JSON.stringify(notes));
+    this.cloudSaveNotes(childId, text);
     this.syncToDisk();
   },
 
@@ -906,6 +1254,7 @@ const DB = {
     if (code) all[code.toUpperCase()] = enriched;
 
     localStorage.setItem(this.KEYS.APPOINTMENTS, JSON.stringify(all));
+    this.cloudSaveAppointment(id || code, enriched);
     this.syncToDisk();
     return enriched;
   },
@@ -913,7 +1262,9 @@ const DB = {
   cancelAppointment(childIdentifier) {
     const all = this.getAppointments();
     const appt = this.getAppointment(childIdentifier);
+    let targetId = typeof childIdentifier === 'object' && childIdentifier ? childIdentifier.id : childIdentifier;
     if (appt) {
+      if (appt.childId) targetId = appt.childId;
       if (appt.childId && all[appt.childId]) delete all[appt.childId];
       if (appt.pairingCode && all[appt.pairingCode]) delete all[appt.pairingCode];
       if (appt.pairingCode && all[appt.pairingCode.toUpperCase()]) delete all[appt.pairingCode.toUpperCase()];
@@ -922,6 +1273,7 @@ const DB = {
       delete all[childIdentifier];
     }
     localStorage.setItem(this.KEYS.APPOINTMENTS, JSON.stringify(all));
+    if (targetId) this.cloudDeleteAppointment(targetId);
     this.syncToDisk();
   },
 
@@ -1032,6 +1384,7 @@ const DB = {
     if (code) all[code.toUpperCase()] = newPostIt;
 
     localStorage.setItem(this.KEYS.POST_ITS, JSON.stringify(all));
+    this.cloudSavePostIt(id || code, newPostIt);
     this.syncToDisk();
     return newPostIt;
   },
@@ -1114,10 +1467,84 @@ const DB = {
     }
 
     localStorage.setItem(this.KEYS.CHAT_MESSAGES, JSON.stringify(all));
+    this.cloudSaveChatMessage(id || code, msg);
     this.syncToDisk();
     return msg;
   }
 };
+
+// ============================================================================
+// ACTUALIZACIÓN DE INTERFAZ EN TIEMPO REAL DESDE CLOUD FIRESTORE
+// ============================================================================
+function onCloudSyncUpdate(collectionName) {
+  if (!state.currentUser) return;
+
+  if (state.currentUser.role === 'doctor') {
+    if (collectionName === 'users' || collectionName === 'sessions' || collectionName === 'doctor_links') {
+      if (typeof renderDoctorPatientList === 'function') {
+        renderDoctorPatientList(DOM.inputSearchPatient ? DOM.inputSearchPatient.value : '');
+      }
+      if (state.activeChildForDoctor && typeof selectDoctorPatient === 'function') {
+        const latestUsers = DB.getUsers();
+        const refreshedChild = latestUsers.find(u => u.id === state.activeChildForDoctor.id) || state.activeChildForDoctor;
+        selectDoctorPatient(refreshedChild);
+      }
+    } else if (collectionName === 'appointments' && state.activeChildForDoctor && typeof renderDoctorAppointment === 'function') {
+      renderDoctorAppointment(state.activeChildForDoctor);
+    } else if (collectionName === 'clinical_notes' && state.activeChildForDoctor && DOM.txtClinicalNotes) {
+      DOM.txtClinicalNotes.value = DB.getNotes(state.activeChildForDoctor.id);
+    }
+  } else if (state.currentUser.role === 'parent') {
+    if (collectionName === 'users' || collectionName === 'appointments' || collectionName === 'post_its' || collectionName === 'sessions') {
+      if (typeof renderParentChildrenList === 'function') {
+        renderParentChildrenList();
+      }
+    }
+    if (collectionName === 'chat_messages' && DOM.modalEmergencySOS && !DOM.modalEmergencySOS.classList.contains('hidden')) {
+      if (typeof renderFamilyChat === 'function') renderFamilyChat();
+    }
+  } else if (state.currentUser.role === 'child') {
+    if (collectionName === 'appointments') {
+      if (typeof renderChildAppointment === 'function') renderChildAppointment(state.currentUser);
+      const appt = DB.getAppointment(state.currentUser);
+      if (appt) {
+        const key = `${appt.childId}_${appt.updatedAt || appt.scheduledAt || ''}`;
+        if (!DB._notifiedAppts.has(key)) {
+          DB._notifiedAppts.add(key);
+          if (typeof speakAvatar === 'function') {
+            speakAvatar("¡Tienes una nueva cita! ve a revisar que día y hora", null, 'cita');
+          }
+        }
+      }
+    } else if (collectionName === 'post_its') {
+      if (typeof renderPostIt === 'function') renderPostIt(state.currentUser);
+      const postIt = DB.getPostIt(state.currentUser);
+      if (postIt) {
+        const key = `${postIt.childId}_${postIt.timestamp || ''}`;
+        if (!DB._notifiedPostIts.has(key)) {
+          DB._notifiedPostIts.add(key);
+          if (typeof speakAvatar === 'function') {
+            speakAvatar("Te han dejado un nuevo mensaje. Ve a revisar lo antes posible, ¡puede que sea urgente!", null, 'nuevo_mensaje');
+          }
+        }
+      }
+    } else if (collectionName === 'chat_messages') {
+      if (DOM.modalEmergencySOS && !DOM.modalEmergencySOS.classList.contains('hidden') && typeof renderFamilyChat === 'function') {
+        renderFamilyChat();
+      }
+      const msgs = DB.getChatMessages(state.currentUser.id);
+      if (msgs && msgs.length > 0) {
+        const lastMsg = msgs[msgs.length - 1];
+        if (lastMsg && lastMsg.senderRole === 'parent' && !DB._notifiedChats.has(lastMsg.id)) {
+          DB._notifiedChats.add(lastMsg.id);
+          if (typeof speakAvatar === 'function') {
+            speakAvatar("Te han dejado un nuevo mensaje. Ve a revisar lo antes posible, ¡puede que sea urgente!", null, 'nuevo_mensaje');
+          }
+        }
+      }
+    }
+  }
+}
 
 // ============================================================================
 // ESTADO GLOBAL DE LA APLICACIÓN
