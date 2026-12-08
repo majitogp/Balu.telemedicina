@@ -509,6 +509,18 @@
               <!-- Patitas amarillas -->
               <ellipse cx="108" cy="256" rx="17" ry="21" transform="rotate(-12 108 256)" fill="#fbbf24" stroke="#2d2a26" stroke-width="5.5" />
               <ellipse cx="192" cy="256" rx="17" ry="21" transform="rotate(12 192 256)" fill="#fbbf24" stroke="#2d2a26" stroke-width="5.5" />
+              <!-- Efecto congelado para Pipo Pingüino -->
+              <g id="pinguinoIceOverlay" opacity="0" class="transition-opacity duration-500 pointer-events-none">
+                <path d="M150 48 C82 48, 50 110, 54 185 C58 242, 95 268, 150 268 C205 268, 242 242, 246 185 C250 110, 218 48, 150 48 Z" fill="#7dd3fc" opacity="0.38" />
+                <!-- Carámbanos de hielo arriba -->
+                <path d="M98 64 L106 86 L114 64 Z" fill="#bae6fd" stroke="#0284c7" stroke-width="2" />
+                <path d="M142 50 L150 78 L158 50 Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" />
+                <path d="M186 64 L194 86 L202 64 Z" fill="#bae6fd" stroke="#0284c7" stroke-width="2" />
+                <!-- Copos de nieve -->
+                <text x="58" y="88" font-size="24">❄️</text>
+                <text x="218" y="92" font-size="24">❄️</text>
+                <text x="136" y="38" font-size="22">🧊</text>
+              </g>
               <!-- Sudorcito -->
               <g opacity="0" class="avatar-sweat transition-opacity duration-300">
                 <path d="M62 100 Q57 110 62 115 A6 6 0 0 0 72 110 Q67 100 62 100 Z" fill="#38bdf8" />
@@ -629,6 +641,16 @@
               <ellipse cx="178" cy="152" rx="5.5" ry="3.5" fill="#1f1d1b" />
               <!-- Boquita -->
               <path d="M144 166 Q150 172 156 166" data-mouth-open="M143 164 Q150 176 157 164" data-mouth-closed="M144 166 Q150 172 156 166" data-mouth-inflated="M145 170 Q150 163 155 170" stroke="#1f1d1b" stroke-width="3.5" stroke-linecap="round" fill="transparent" class="avatar-mouth transition-all duration-300" />
+              <!-- Tinte rojo para Mumu Vaquita cuando se pone roja -->
+              <g id="vacaRedOverlay" opacity="0" class="transition-opacity duration-500 pointer-events-none">
+                <ellipse cx="150" cy="126" rx="68" ry="58" fill="#ef4444" opacity="0.35" />
+                <ellipse cx="150" cy="216" rx="58" ry="50" fill="#ef4444" opacity="0.25" />
+              </g>
+              <!-- Burbujita de moco que se infla y desinfla en la nariz de la vaquita -->
+              <g id="vacaNoseBubble" opacity="0" class="transition-opacity duration-300 pointer-events-none">
+                <circle cx="118" cy="166" r="14" fill="#bae6fd" fill-opacity="0.72" stroke="#38bdf8" stroke-width="2.5" />
+                <ellipse cx="113" cy="160" rx="4.5" ry="2.8" transform="rotate(-25 113 160)" fill="#ffffff" opacity="0.9" />
+              </g>
               <!-- Sudorcito -->
               <g opacity="0" class="avatar-sweat transition-opacity duration-300">
                 <path d="M64 102 Q59 112 64 117 A6 6 0 0 0 74 112 Q69 102 64 102 Z" fill="#38bdf8" />

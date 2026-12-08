@@ -1654,11 +1654,66 @@ const state = {
 
 // CATÁLOGO DE COMPAÑEROS DE JUEGOS ANIMADOS (INSPIRADOS EN avatars/)
 const COMPANION_AVATARS = [
-  { id: 'bear', name: 'Balú Osito', variantId: 'avatarVariantBear', emoji: '🧸' },
-  { id: 'pinguino', name: 'Pipo Pingüino', variantId: 'avatarVariantPinguino', emoji: '🐧' },
-  { id: 'puerco', name: 'Pinky Puerquito', variantId: 'avatarVariantPuerco', emoji: '🐷' },
-  { id: 'rana', name: 'Reni Ranita', variantId: 'avatarVariantRana', emoji: '🐸' },
-  { id: 'vaca', name: 'Mumu Vaquita', variantId: 'avatarVariantVaca', emoji: '🐮' }
+  {
+    id: 'bear',
+    name: 'Balú Osito',
+    variantId: 'avatarVariantBear',
+    emoji: '🧸',
+    hasBearAudio: true,
+    activeLabel: 'Aire acumulado',
+    calmLabel: '¡Completamente desinflado!',
+    greeting: (name) => `¡Hola ${name}! ¡Qué emoción que estés aquí! Soy Balú 🧸, tu osito compañero de aventuras. ¡Vamos a jugar juntos!`,
+    anxietyMsg: "¡Oh no! Sentí que tu respiración va un poquito rápida y me inflé como un globo gigante 🎈. ¡Mira cómo me llené de aire! Vamos a respirar juntos despacito para desinflarme. Sigue el círculo conmigo...",
+    calmCompletedMsg: "¡Yupi! ¡Me desinflaste por completo! 🧸✨ Tu respiración y tu cuerpo ahora están tranquilos y en paz. ¡Eres el mejor compañero!"
+  },
+  {
+    id: 'pinguino',
+    name: 'Pipo Pingüino',
+    variantId: 'avatarVariantPinguino',
+    emoji: '🐧',
+    hasBearAudio: false,
+    activeLabel: 'Congelado de frío',
+    calmLabel: '¡Ya entré en calor!',
+    greeting: (name) => `¡Hola ${name}! Soy Pipo el Pingüino 🐧. Vengo desde el polo sur para acompañarte, jugar y respirar juntos. ¡Qué alegría conocerte!`,
+    anxietyMsg: "¡Brrr! Sentí tu respiración muy rápida y me quedé congelado como un cubo de hielo 🧊🥶. ¡Ayúdame a derretir el hielo respirando despacito! Sigue el círculo conmigo...",
+    calmCompletedMsg: "¡Súper! ¡Ya me descongelé y entré en calor! 🐧☀️ Tu respiración ahora está tranquila y calientita. ¡Gracias por ayudarme!"
+  },
+  {
+    id: 'puerco',
+    name: 'Pinky Puerquito',
+    variantId: 'avatarVariantPuerco',
+    emoji: '🐷',
+    hasBearAudio: false,
+    activeLabel: 'Nerviosito',
+    calmLabel: '¡Súper relajado!',
+    greeting: (name) => `¡Oink, hola ${name}! Soy Pinky el Puerquito 🐷. Me encanta escuchar tus historias y ayudarte a sentirte en calma. ¡Vamos a divertirnos!`,
+    anxietyMsg: "¡Oink, oink! Sentí tu respiración un poquito acelerada y mis mejillas se pusieron súper rosaditas 🌸🐷. Vamos a respirar suavecito juntos para relajarnos. Sigue el círculo conmigo...",
+    calmCompletedMsg: "¡Oink genial! Ya estoy súper tranquilo y feliz contigo 🐷✨. ¡Respiramos increíble!"
+  },
+  {
+    id: 'rana',
+    name: 'Reni Ranita',
+    variantId: 'avatarVariantRana',
+    emoji: '🐸',
+    hasBearAudio: false,
+    activeLabel: 'Cachetes inflados',
+    calmLabel: '¡Cachetes desinflados!',
+    greeting: (name) => `¡Croac, hola ${name}! Soy Reni la Ranita 🐸. Salté hasta aquí para ser tu amiga de juegos y respirar contigo. ¡A saltar de alegría!`,
+    anxietyMsg: "¡Croac! Sentí que estás respirando muy rápido y se me inflaron muchísimo los cachetes 🐸💨. ¡Mira mis mejillas! Vamos a respirar despacito para desinflarlas. Sigue el círculo conmigo...",
+    calmCompletedMsg: "¡Croac, qué alivio! Mis cachetes ya volvieron a la normalidad 🐸💚. ¡Lo hiciste de maravilla!"
+  },
+  {
+    id: 'vaca',
+    name: 'Mumu Vaquita',
+    variantId: 'avatarVariantVaca',
+    emoji: '🐮',
+    hasBearAudio: false,
+    activeLabel: 'Rojita y con burbujita',
+    calmLabel: '¡Burbujita desinflada!',
+    greeting: (name) => `¡Muuu, hola ${name}! Soy Mumu la Vaquita 🐮. Me da muchísimo gusto acompañarte hoy para platicar y respirar con calma. ¡Juguemos juntos!`,
+    anxietyMsg: "¡Muuu! Sentí tu respiración muy rápida... ¡me puse rojita y me salió una burbujita en la nariz! 🐮🔴🫧 Vamos a respirar despacito para que se desinfle la burbuja y vuelva mi color normal. Sigue el círculo conmigo...",
+    calmCompletedMsg: "¡Muuu, qué bien! Ya se desinfló mi burbujita y volví a mi color normal 🐮🌈. ¡Eres el mejor amigo!"
+  }
 ];
 
 // CATÁLOGO DE FOTOS DE PERFIL PARA EL NIÑO (perfil/1.png a 10.png)
@@ -2227,6 +2282,11 @@ function getActiveCompanionId() {
   return 'bear';
 }
 
+function getActiveCompanionInfo() {
+  const activeId = getActiveCompanionId();
+  return COMPANION_AVATARS.find(a => a.id === activeId) || COMPANION_AVATARS[0];
+}
+
 function getActiveAvatarGroup() {
   const activeId = getActiveCompanionId();
   const info = COMPANION_AVATARS.find(a => a.id === activeId) || COMPANION_AVATARS[0];
@@ -2381,13 +2441,20 @@ function applyUserSession(user) {
     state.lastGroundingPromptIndex = -1;
     state.groundingStepInRound = 0;
 
-    // Saludo personalizado con su nombre/apodo elegido al estilo alegre de Koda
-    const greeting = `¡Hola ${displayName}! ¡Qué emoción que estés aquí! Soy Balú 🧸. Tu compañero de aventuras. ¡Vamos a jugar juntos!`;
+    // Presentación personalizada según el avatar elegido por el niño
+    const companionInfo = getActiveCompanionInfo();
+    const greeting = companionInfo.greeting(displayName);
     DOM.avatarDialogue.textContent = greeting;
     state.lastSpokenText = greeting;
-    state.lastAudioKey = 'saludo';
-    state.pendingAutoGreeting = { text: greeting, audioKey: 'saludo' };
-    speakAvatar(greeting, null, 'saludo');
+    if (companionInfo.hasBearAudio) {
+      state.lastAudioKey = 'saludo';
+      state.pendingAutoGreeting = { text: greeting, audioKey: 'saludo' };
+      speakAvatar(greeting, null, 'saludo');
+    } else {
+      state.lastAudioKey = null;
+      state.pendingAutoGreeting = null;
+      speakAvatar(greeting, null, false);
+    }
 
   } else if (user.role === 'parent') {
     DOM.userRoleIcon.textContent = "👨‍👩‍👧‍👦";
@@ -3073,9 +3140,10 @@ function setupEventListeners() {
         DOM.modalSelectChildCompanionAvatar.classList.add('hidden');
       }
       const companionInfo = COMPANION_AVATARS.find(a => a.id === chosen) || COMPANION_AVATARS[0];
+      const displayName = (state.currentUser && (state.currentUser.nickname || state.currentUser.name)) || 'amigo';
       triggerConfetti();
-      const msg = `¡Hola! Ahora soy ${companionInfo.name} ${companionInfo.emoji}. ¡Vamos a jugar juntos!`;
-      speakAvatar(msg, null, 'saludo');
+      const msg = companionInfo.greeting(displayName);
+      speakAvatar(msg, null, companionInfo.hasBearAudio ? 'saludo' : false);
     });
   }
 
@@ -3718,15 +3786,26 @@ function setupEventListeners() {
     });
   }
 
-  // Repetir voz o tocar Balú (Prioriza siempre el audio real de ElevenLabs)
+  // Repetir voz o tocar Compañero
   DOM.btnReplayVoice.addEventListener('click', () => {
-    speakAvatar(state.lastSpokenText || DOM.avatarDialogue.textContent, null, state.lastAudioKey || 'saludo');
+    const companionInfo = getActiveCompanionInfo();
+    const audioKey = companionInfo.hasBearAudio ? (state.lastAudioKey || 'saludo') : false;
+    speakAvatar(state.lastSpokenText || DOM.avatarDialogue.textContent, null, audioKey);
   });
   DOM.avatarContainer.addEventListener('click', () => {
-    if (DOM.bearSvg && DOM.bearSvg.classList.contains('avatar-inflated') && !state.isBreathingActive) {
+    const isAnxious = DOM.bearSvg && (
+      DOM.bearSvg.classList.contains('avatar-inflated') ||
+      DOM.bearSvg.classList.contains('pinguino-frozen-active') ||
+      DOM.bearSvg.classList.contains('vaca-red-active') ||
+      DOM.bearSvg.classList.contains('puerco-blush-active') ||
+      Boolean(document.querySelector('.rana-cheeks-inflated'))
+    );
+    if (isAnxious && !state.isBreathingActive) {
       startGuidedBreathingBiofeedback();
     }
-    speakAvatar(state.lastSpokenText || DOM.avatarDialogue.textContent, null, state.lastAudioKey || 'saludo');
+    const companionInfo = getActiveCompanionInfo();
+    const audioKey = companionInfo.hasBearAudio ? (state.lastAudioKey || 'saludo') : false;
+    speakAvatar(state.lastSpokenText || DOM.avatarDialogue.textContent, null, audioKey);
   });
 
   // Grabación directa desde el micrófono de celulares (HTML5 Capture)
@@ -4713,7 +4792,7 @@ function speakAvatar(text, onComplete, audioKeyOrSrc = null) {
   stopAvatarMouthAnimation();
 
   // 2. Resolver clave o ruta de audio MP3 de Koda (ElevenLabs)
-  const matchedKey = audioKeyOrSrc || detectKodaAudioKey(text);
+  const matchedKey = audioKeyOrSrc === false ? null : (audioKeyOrSrc || detectKodaAudioKey(text));
   if (matchedKey) {
     state.lastAudioKey = matchedKey;
   }
@@ -5005,7 +5084,7 @@ function fallbackSimulatedMobileAnalysis() {
 }
 
 function finishAudioAnalysisAndSave(pcmData, sr, duration, sourceNote = 'Sesión grabada por el niño mediante respuesta de voz.') {
-  const effDuration = Math.max(duration, 3.0);
+  const effDuration = Math.max(duration, 1.5);
   const analysis = analyzeRespirationDSP(pcmData, sr, effDuration);
 
   // GUARDAR SILENCIOSAMENTE LA SESIÓN EN EL EXPEDIENTE DEL NIÑO
@@ -5026,21 +5105,22 @@ function finishAudioAnalysisAndSave(pcmData, sr, duration, sourceNote = 'Sesión
     DB.saveSession(state.currentUser.id, sessionRecord);
   }
 
-  // EXPERIENCIA EXCLUSIVA DEL NIÑO (BIOFEEDBACK LÚDICO)
+  // EXPERIENCIA EXCLUSIVA DEL NIÑO (BIOFEEDBACK LÚDICO PERSONALIZADO POR AVATAR)
+  const companionInfo = getActiveCompanionInfo();
   if (analysis.alertaActiva) {
     state.breathingCancelled = false;
     setAvatarState('inflated');
     setGuidedGameButtons(true);
-    const msg = "¡Oh no! Sentí que tu respiración va un poquito rápida y me inflé como un globo gigante 🎈. ¡Mira cómo me llené de aire! Vamos a respirar juntos despacito para desinflarme. Sigue el círculo conmigo...";
+    const msg = companionInfo.anxietyMsg;
+    const waitMs = companionInfo.hasBearAudio ? 500 : 2500;
     speakAvatar(msg, () => {
       if (state.breathingCancelled) return;
-      // Esperar 500ms después de que termine de hablar antes de iniciar el ejercicio de respiración
       state.breathingDelayTimer = setTimeout(() => {
         state.breathingDelayTimer = null;
         if (state.breathingCancelled) return;
         startGuidedBreathingBiofeedback();
-      }, 500);
-    }, 'inflado');
+      }, waitMs);
+    }, companionInfo.hasBearAudio ? 'inflado' : false);
   } else {
     setAvatarState('happy');
     const msg = "¡Qué bien! Tu respiración está en un ritmo genial y muy tranquilo 🌈. ¡Hiciste un trabajo fantástico!";
@@ -5050,11 +5130,12 @@ function finishAudioAnalysisAndSave(pcmData, sr, duration, sourceNote = 'Sesión
 }
 
 // ============================================================================
-// ALGORITMO DSP DE RESPIRACIÓN (BUTTERWORTH 0.4 HZ)
+// ALGORITMO DSP DE RESPIRACIÓN (BUTTERWORTH 1.2 HZ PARA DETECTAR TAQUIPNEA REAL)
 // ============================================================================
 function analyzeRespirationDSP(y, sr, duration) {
-  const cutoff = 0.4;
-  const minDistanceSec = 1.5;
+  // 1.2 Hz permite detectar respiraciones rápidas de hasta ~72 RPM sin atenuarlas
+  const cutoff = 1.2;
+  const minDistanceSec = 0.85;
 
   const frameLength = Math.max(256, Math.floor(sr * 0.064));
   const hopLength = Math.max(64, Math.floor(frameLength / 4));
@@ -5072,12 +5153,16 @@ function analyzeRespirationDSP(y, sr, duration) {
     times.push((i + frameLength / 2) / sr);
   }
 
+  if (rms.length < 4) {
+    return { times: [0], rmsSmooth: [0], peakIndices: [], rpm: 0, hz: 0, alertaActiva: false };
+  }
+
   const fsRms = rms.length / duration;
   const rmsSmooth = butterworthLowpassFilter(rms, cutoff, fsRms, 4);
 
   const meanRms = rmsSmooth.reduce((a, b) => a + b, 0) / rmsSmooth.length;
   const stdRms = Math.sqrt(rmsSmooth.map(x => Math.pow(x - meanRms, 2)).reduce((a, b) => a + b, 0) / rmsSmooth.length);
-  const minProminence = stdRms * 0.3;
+  const minProminence = Math.max(stdRms * 0.25, meanRms * 0.08);
   const minPeakDistanceSamples = Math.max(1, Math.floor(fsRms * minDistanceSec));
 
   const peakIndices = findPeaks(rmsSmooth, minPeakDistanceSamples, minProminence);
@@ -5088,7 +5173,8 @@ function analyzeRespirationDSP(y, sr, duration) {
     rpm = peakIndices.length / durationMinutes;
   }
   const hz = rpm / 60.0;
-  const alertaActiva = (rpm < 18 || rpm > 30) && rpm > 0;
+  // Rango pediátrico tranquilo: 14–28 RPM. Taquipnea/estrés: > 28 RPM (o bradipnea < 14 RPM)
+  const alertaActiva = (rpm > 28) || (rpm > 0 && rpm < 14);
 
   return {
     times,
@@ -5167,32 +5253,70 @@ function findPeaks(data, minDistance, minProminence) {
   return peaks;
 }
 
-// CONTROL VISUAL DEL AVATAR (SOPORTA OSITO, PINGÜINO, PUERQUITO, RANITA Y VAQUITA)
+// CONTROL VISUAL DEL AVATAR (REACCIÓN ÚNICA POR ANIMALITO)
 function setAvatarState(mode) {
+  const companionId = getActiveCompanionId();
   const activeGroup = getActiveAvatarGroup();
   const bellies = activeGroup ? activeGroup.querySelectorAll('.avatar-belly') : [DOM.bearBelly];
   const cheeks = activeGroup ? activeGroup.querySelectorAll('.avatar-cheek') : [DOM.cheekLeft, DOM.cheekRight];
   const sweats = activeGroup ? activeGroup.querySelectorAll('.avatar-sweat') : [DOM.sweatDrops];
   const mouth = activeGroup ? activeGroup.querySelector('.avatar-mouth') : DOM.bearMouth;
 
+  const pinguinoIce = document.getElementById('pinguinoIceOverlay');
+  const vacaRed = document.getElementById('vacaRedOverlay');
+  const vacaBubble = document.getElementById('vacaNoseBubble');
+
   if (mode === 'inflated') {
-    DOM.bearSvg.classList.add('avatar-inflated');
-    bellies.forEach(el => el && el.classList.add('belly-inflated'));
-    cheeks.forEach(el => el && el.classList.add('cheeks-inflated'));
-    sweats.forEach(el => { if (el) el.style.opacity = '1'; });
+    // Limpiar efectos previos primero
+    DOM.bearSvg.classList.remove('avatar-inflated', 'pinguino-frozen-active', 'vaca-red-active', 'puerco-blush-active');
+
+    if (companionId === 'bear') {
+      // Balú Osito: se infla como globo
+      DOM.bearSvg.classList.add('avatar-inflated');
+      bellies.forEach(el => el && el.classList.add('belly-inflated'));
+      cheeks.forEach(el => el && el.classList.add('cheeks-inflated'));
+      sweats.forEach(el => { if (el) el.style.opacity = '1'; });
+      DOM.avatarHalo.className = "absolute inset-0 rounded-full bg-rose-300/50 blur-2xl transition-all duration-700 scale-125";
+    } else if (companionId === 'rana') {
+      // Reni Ranita: NO se infla el estómago; se le inflan los cachetes
+      cheeks.forEach(el => el && el.classList.add('rana-cheeks-inflated'));
+      sweats.forEach(el => { if (el) el.style.opacity = '1'; });
+      DOM.avatarHalo.className = "absolute inset-0 rounded-full bg-emerald-300/50 blur-2xl transition-all duration-700 scale-115";
+    } else if (companionId === 'pinguino') {
+      // Pipo Pingüino: NO se infla; se pone congelado y tiembla de frío
+      DOM.bearSvg.classList.add('pinguino-frozen-active');
+      if (pinguinoIce) pinguinoIce.style.opacity = '1';
+      DOM.avatarHalo.className = "absolute inset-0 rounded-full bg-sky-300/60 blur-2xl transition-all duration-700 scale-115";
+    } else if (companionId === 'vaca') {
+      // Mumu Vaquita: NO se infla; se pone roja y le sale burbujita de moco que se infla y desinfla
+      DOM.bearSvg.classList.add('vaca-red-active');
+      if (vacaRed) vacaRed.style.opacity = '1';
+      if (vacaBubble) vacaBubble.classList.add('vaca-bubble-active');
+      cheeks.forEach(el => el && el.classList.add('cheeks-inflated'));
+      DOM.avatarHalo.className = "absolute inset-0 rounded-full bg-red-300/60 blur-2xl transition-all duration-700 scale-115";
+    } else if (companionId === 'puerco') {
+      // Pinky Puerquito: se sonroja y suda sin inflarse como globo
+      DOM.bearSvg.classList.add('puerco-blush-active');
+      cheeks.forEach(el => el && el.classList.add('cheeks-inflated'));
+      sweats.forEach(el => { if (el) el.style.opacity = '1'; });
+      DOM.avatarHalo.className = "absolute inset-0 rounded-full bg-pink-300/60 blur-2xl transition-all duration-700 scale-115";
+    }
+
     if (mouth) {
       mouth.setAttribute('d', mouth.getAttribute('data-mouth-inflated') || 'M142 160 Q150 148 158 160');
     }
-    DOM.avatarHalo.className = "absolute inset-0 rounded-full bg-rose-300/50 blur-2xl transition-all duration-700 scale-125";
     DOM.deflateProgressContainer.classList.remove('hidden');
     state.deflateLevel = 100;
     updateDeflateUI(100);
   } else if (mode === 'happy' || mode === 'normal') {
-    DOM.bearSvg.classList.remove('avatar-inflated');
+    DOM.bearSvg.classList.remove('avatar-inflated', 'pinguino-frozen-active', 'vaca-red-active', 'puerco-blush-active');
     DOM.bearSvg.style.transform = '';
     bellies.forEach(el => el && el.classList.remove('belly-inflated'));
-    cheeks.forEach(el => el && el.classList.remove('cheeks-inflated'));
+    cheeks.forEach(el => el && el.classList.remove('cheeks-inflated', 'rana-cheeks-inflated'));
     sweats.forEach(el => { if (el) el.style.opacity = '0'; });
+    if (pinguinoIce) pinguinoIce.style.opacity = '0';
+    if (vacaRed) vacaRed.style.opacity = '0';
+    if (vacaBubble) vacaBubble.classList.remove('vaca-bubble-active');
     if (mouth) {
       mouth.setAttribute('d', mouth.getAttribute('data-mouth-closed') || 'M142 153 Q150 164 158 153');
     }
@@ -5205,10 +5329,16 @@ function setAvatarState(mode) {
 }
 
 function updateDeflateUI(percent) {
-  DOM.deflatePercent.textContent = `${percent}% (${percent > 0 ? 'Aire acumulado' : '¡Completamente desinflado!'})`;
+  const companionInfo = getActiveCompanionInfo();
+  const label = percent > 0 ? companionInfo.activeLabel : companionInfo.calmLabel;
+  DOM.deflatePercent.textContent = `${percent}% (${label})`;
   DOM.deflateBar.style.width = `${percent}%`;
-  const scale = 1 + (percent / 100) * 0.28;
-  DOM.bearSvg.style.transform = `scale(${scale})`;
+  if (companionInfo.id === 'bear') {
+    const scale = 1 + (percent / 100) * 0.28;
+    DOM.bearSvg.style.transform = `scale(${scale})`;
+  } else {
+    DOM.bearSvg.style.transform = '';
+  }
 }
 
 function setGuidedGameButtons(isGuidedActive) {
@@ -5293,9 +5423,10 @@ function startGuidedBreathingBiofeedback() {
       setAvatarState('happy');
       setGuidedGameButtons(false);
 
-      speakAvatar("¡Yupi! ¡Me desinflaste por completo! 🧸✨ Tu respiración y tu cuerpo ahora están tranquilos y en paz. ¡Eres el mejor compañero!", () => {
+      const companionInfo = getActiveCompanionInfo();
+      speakAvatar(companionInfo.calmCompletedMsg, () => {
         triggerConfetti();
-      }, 'desinflado');
+      }, companionInfo.hasBearAudio ? 'desinflado' : false);
       return;
     }
 
