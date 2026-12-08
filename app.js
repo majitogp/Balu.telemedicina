@@ -66,6 +66,15 @@ const DB = {
   _notifiedPostIts: new Set(),
   _notifiedChats: new Set(),
   _cloudListenersAttached: false,
+  _permissionAlertShown: false,
+
+  handleFirestoreError(err, action) {
+    console.warn(`⚠️ Error en Firestore (${action}):`, err);
+    if (err && (err.code === 'permission-denied' || String(err).includes('permission-denied')) && !this._permissionAlertShown) {
+      this._permissionAlertShown = true;
+      alert("⚠️ Firebase Firestore bloqueó el guardado por permisos ('permission-denied').\n\nEn Firebase Console -> Firestore Database -> Reglas, asegúrate de permitir lectura/escritura (allow read, write: if true; en modo prueba) y publica las reglas.");
+    }
+  },
 
   initFirebase() {
     if (firestoreDb) return firestoreDb;
@@ -83,34 +92,68 @@ const DB = {
     return firestoreDb;
   },
 
-  cloudSaveUser(user) {
-    if (!firestoreDb || !user || !user.id) return;
+  async syncFromCloud() {
+    const fdb = this.initFirebase();
+    if (!fdb) return false;
     try {
-      firestoreDb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true })
-        .catch(err => console.warn("⚠️ Error guardando usuario en Firestore:", err));
+      const [uSnap, sSnap, lSnap, nSnap, aSnap, pSnap, cSnap] = await Promise.all([
+        fdb.collection('users').get(),
+        fdb.collection('sessions').get(),
+        fdb.collection('doctor_links').get(),
+        fdb.collection('clinical_notes').get(),
+        fdb.collection('appointments').get(),
+        fdb.collection('post_its').get(),
+        fdb.collection('chat_messages').get()
+      ]);
+      this.applyUsersSnapshot(uSnap);
+      this.applySessionsSnapshot(sSnap);
+      this.applyLinksSnapshot(lSnap);
+      this.applyNotesSnapshot(nSnap);
+      this.applyAppointmentsSnapshot(aSnap);
+      this.applyPostItsSnapshot(pSnap);
+      this.applyChatSnapshot(cSnap);
+      this.attachCloudListeners();
+      return true;
+    } catch (err) {
+      this.handleFirestoreError(err, 'syncFromCloud');
+      return false;
+    }
+  },
+
+  cloudSaveUser(user) {
+    const fdb = this.initFirebase();
+    if (!fdb || !user || !user.id) return;
+    try {
+      fdb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true })
+        .then(() => console.log("☁️ Usuario guardado en Firestore:", user.id, user.role))
+        .catch(err => this.handleFirestoreError(err, 'guardar usuario'));
     } catch (e) {}
   },
 
   cloudSaveSession(childId, sessionData) {
-    if (!firestoreDb || !childId || !sessionData || !sessionData.id) return;
+    const fdb = this.initFirebase();
+    if (!fdb || !childId || !sessionData || !sessionData.id) return;
     try {
       const docPayload = JSON.parse(JSON.stringify({
         ...sessionData,
         childId: String(childId),
         createdAtMs: sessionData.createdAtMs || Date.now()
       }));
-      firestoreDb.collection('sessions').doc(String(sessionData.id)).set(docPayload, { merge: true })
-        .catch(err => console.warn("⚠️ Error guardando sesión en Firestore:", err));
+      fdb.collection('sessions').doc(String(sessionData.id)).set(docPayload, { merge: true })
+        .then(() => console.log("☁️ Sesión guardada en Firestore:", sessionData.id))
+        .catch(err => this.handleFirestoreError(err, 'guardar sesión'));
     } catch (e) {}
   },
 
   cloudSaveDoctorLinks(doctorUsername, childIds) {
-    if (!firestoreDb || !doctorUsername) return;
+    const fdb = this.initFirebase();
+    if (!fdb || !doctorUsername) return;
     try {
-      firestoreDb.collection('doctor_links').doc(String(doctorUsername)).set({
+      fdb.collection('doctor_links').doc(String(doctorUsername)).set({
         doctorUsername: String(doctorUsername),
         childIds: Array.isArray(childIds) ? childIds : []
-      }, { merge: true }).catch(err => console.warn("⚠️ Error guardando vínculos en Firestore:", err));
+      }, { merge: true })
+        .catch(err => this.handleFirestoreError(err, 'guardar vínculos'));
     } catch (e) {}
   },
 
@@ -689,21 +732,26 @@ const DB = {
   },
 
   loginParent(phoneOrNameOrEmail, password) {
-    const users = this.getUsers();
     const cleanInput = (phoneOrNameOrEmail || '').trim().toLowerCase();
     const cleanPhone = cleanInput.replace(/[-\s]/g, '');
     const cleanPass = (password || '').trim();
 
+    if (!cleanInput || !cleanPass) {
+      return { success: false, error: 'Ingresa tu teléfono/correo/nombre y tu contraseña para iniciar sesión.' };
+    }
+
+    const users = this.getUsers();
     const parent = users.find(u => {
       if (u.role !== 'parent') return false;
       const uPhone = (u.phone || '').replace(/[-\s]/g, '').toLowerCase();
       const uEmail = (u.email || '').trim().toLowerCase();
       const uName = (u.name || '').trim().toLowerCase();
       const uFull = (u.fullName || '').trim().toLowerCase();
-      const matchIdentity = (cleanPhone && uPhone.includes(cleanPhone)) ||
-                            (cleanInput && uEmail === cleanInput) ||
-                            (cleanInput && (uName.includes(cleanInput) || uFull.includes(cleanInput)));
-      const matchPass = !cleanPass || u.password === cleanPass;
+      const matchIdentity = (cleanPhone && uPhone && uPhone === cleanPhone) ||
+                            (uEmail && uEmail === cleanInput) ||
+                            (uName && uName === cleanInput) ||
+                            (uFull && uFull === cleanInput);
+      const matchPass = Boolean(u.password) && u.password === cleanPass;
       return matchIdentity && matchPass;
     });
 
@@ -711,7 +759,7 @@ const DB = {
       this.setCurrentUser(parent);
       return { success: true, parent };
     }
-    return { success: false, error: 'Teléfono, correo, nombre o contraseña incorrectos. Verifica tus datos de tutor.' };
+    return { success: false, error: 'Cuenta no encontrada o contraseña incorrecta. Si aún no tienes cuenta, regístrate primero.' };
   },
 
   recoverParentAccount(emailOrPhone) {
@@ -799,33 +847,42 @@ const DB = {
   },
 
   loginChild(name, password) {
-    const users = this.getUsers();
     const cleanName = (name || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
+
+    if (!cleanName || !cleanPass) {
+      return { success: false, error: 'Por favor escribe tu nombre y tu contraseña para entrar.' };
+    }
+
+    const users = this.getUsers();
     const child = users.find(u => {
       if (u.role !== 'child') return false;
       const uName = (u.name || '').trim().toLowerCase();
       const uNick = (u.nickname || '').trim().toLowerCase();
-      const matchName = uName === cleanName || uNick === cleanName ||
-                        uName.startsWith(cleanName) || cleanName.startsWith(uName);
-      const matchPass = !cleanPass || u.password === cleanPass;
+      const uCode = (u.pairingCode || '').trim().toLowerCase();
+      const matchName = (uName && uName === cleanName) ||
+                        (uNick && uNick === cleanName) ||
+                        (uCode && uCode === cleanName);
+      const matchPass = Boolean(u.password) && u.password === cleanPass;
       return matchName && matchPass;
     });
     if (child) {
       this.setCurrentUser(child);
       return { success: true, child };
     }
-    return { success: false, error: 'Nombre o contraseña incorrectos. Revisa tus datos o pulsa "Registrar Niño".' };
+    return { success: false, error: 'Cuenta no encontrada o contraseña incorrecta. Pide a tu papá, mamá o tutor que te registre primero.' };
   },
 
   loginDoctor(usernameOrEmail, password) {
-    const users = this.getUsers();
     const clean = (usernameOrEmail || '').trim().toLowerCase();
     const cleanPass = (password || '').trim();
+    if (!clean || !cleanPass) return null;
+
+    const users = this.getUsers();
     const doc = users.find(u =>
       u.role === 'doctor' &&
       ((u.username && u.username.toLowerCase() === clean) || (u.email && u.email.toLowerCase() === clean)) &&
-      u.password === cleanPass
+      Boolean(u.password) && u.password === cleanPass
     );
     if (doc) {
       this.setCurrentUser(doc);
@@ -1766,6 +1823,8 @@ const DOM = {
   formRegisterDoctor: document.getElementById('formRegisterDoctor'),
   docRegName: document.getElementById('docRegName'),
   docRegCedula: document.getElementById('docRegCedula'),
+  btnVerifyCedulaSEP: document.getElementById('btnVerifyCedulaSEP'),
+  regDocCedulaVerified: document.getElementById('regDocCedulaVerified'),
   docRegHospital: document.getElementById('docRegHospital'),
   docRegUsername: document.getElementById('docRegUsername'),
   docRegEmail: document.getElementById('docRegEmail'),
@@ -2067,12 +2126,14 @@ async function initApp() {
     DOM.txtMobileHelpUrl.textContent = window.location.origin;
   }
 
-  // Restaurar sesión activa si existe en memoria (para que NO se pierda al cerrar y reabrir)
+  // Restaurar sesión activa si existe en memoria Y está registrada en la base de datos
   const savedUser = DB.getCurrentUser();
-  if (savedUser) {
-    console.log("💾 Sesión activa recuperada de memoria:", savedUser.name);
-    applyUserSession(savedUser);
+  const validSavedUser = savedUser ? DB.getUsers().find(u => u.id === savedUser.id) : null;
+  if (validSavedUser) {
+    console.log("💾 Sesión activa recuperada de memoria:", validSavedUser.name);
+    applyUserSession(validSavedUser);
   } else {
+    if (savedUser) DB.setCurrentUser(null);
     showView('auth');
   }
 }
@@ -2671,9 +2732,13 @@ function setupEventListeners() {
 
   // Login de Papás
   if (DOM.formParentLogin) {
-    DOM.formParentLogin.addEventListener('submit', (e) => {
+    DOM.formParentLogin.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const res = DB.loginParent(DOM.parentLoginPhoneOrName.value, DOM.parentLoginPassword.value);
+      let res = DB.loginParent(DOM.parentLoginPhoneOrName.value, DOM.parentLoginPassword.value);
+      if (!res.success) {
+        await DB.syncFromCloud();
+        res = DB.loginParent(DOM.parentLoginPhoneOrName.value, DOM.parentLoginPassword.value);
+      }
       if (res.success) {
         applyUserSession(res.parent);
       } else {
@@ -2684,14 +2749,18 @@ function setupEventListeners() {
 
   // Login del Niño (El niño no se registra él, solo inicia sesión)
   if (DOM.formLoginChild) {
-    DOM.formLoginChild.addEventListener('submit', (e) => {
+    DOM.formLoginChild.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         if ('speechSynthesis' in window) window.speechSynthesis.resume();
       } catch (err) {}
       const name = DOM.childLoginName.value;
       const pass = DOM.childLoginPassword.value;
-      const res = DB.loginChild(name, pass);
+      let res = DB.loginChild(name, pass);
+      if (!res.success) {
+        await DB.syncFromCloud();
+        res = DB.loginChild(name, pass);
+      }
       if (res.success) {
         const child = res.child;
         // Si es el primer ingreso del niño, preguntar cómo le gusta que le digan y elegir avatar
@@ -2788,13 +2857,17 @@ function setupEventListeners() {
   }
 
   // Login del Doctor
-  DOM.formLoginDoctor.addEventListener('submit', (e) => {
+  DOM.formLoginDoctor.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const user = DB.loginDoctor(DOM.docUsername.value, DOM.docPassword.value);
+    let user = DB.loginDoctor(DOM.docUsername.value, DOM.docPassword.value);
+    if (!user) {
+      await DB.syncFromCloud();
+      user = DB.loginDoctor(DOM.docUsername.value, DOM.docPassword.value);
+    }
     if (user) {
       applyUserSession(user);
     } else {
-      alert("Usuario o contraseña médica incorrectos.");
+      alert("Cuenta médica no encontrada o contraseña incorrecta. Si aún no tienes cuenta, regístrate primero.");
     }
   });
 
@@ -2815,6 +2888,17 @@ function setupEventListeners() {
     });
   }
 
+  // Botón verificar cédula en portal oficial de la SEP
+  if (DOM.btnVerifyCedulaSEP) {
+    DOM.btnVerifyCedulaSEP.addEventListener('click', () => {
+      const cedulaVal = (DOM.docRegCedula ? DOM.docRegCedula.value : '').trim();
+      if (cedulaVal && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(cedulaVal).catch(() => {});
+      }
+      window.open('https://cedulaprofesional.sep.gob.mx/', '_blank', 'noopener,noreferrer');
+    });
+  }
+
   // Registro de Nuevo Médico
   if (DOM.formRegisterDoctor) {
     DOM.formRegisterDoctor.addEventListener('submit', (e) => {
@@ -2830,6 +2914,17 @@ function setupEventListeners() {
       const username = (DOM.docRegUsername ? DOM.docRegUsername.value : '').trim().toLowerCase();
       const email = (DOM.docRegEmail ? DOM.docRegEmail.value : '').trim().toLowerCase();
       const password = (DOM.docRegPassword ? DOM.docRegPassword.value : '').trim();
+
+      // Validar formato oficial de Cédula Profesional SEP (7 u 8 dígitos numéricos, sin dígitos todos iguales)
+      if (!/^\d{7,8}$/.test(cedula) || /^(\d)\1+$/.test(cedula)) {
+        alert("Ingresa un número de Cédula Profesional válido de la SEP (7 u 8 dígitos numéricos). Puedes verificarlo en https://cedulaprofesional.sep.gob.mx/");
+        return;
+      }
+
+      if (DOM.regDocCedulaVerified && !DOM.regDocCedulaVerified.checked) {
+        alert("Confirma que tu cédula profesional es auténtica y verificable en el portal oficial de la SEP (cedulaprofesional.sep.gob.mx).");
+        return;
+      }
 
       if (!email || !email.includes('@')) {
         alert("Por favor ingresa un correo electrónico institucional o profesional válido.");
