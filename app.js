@@ -30,7 +30,12 @@ const CONFIG_VOZ_INFANTIL = {
     olor: 'audios/Koda_olor.mp3',
     sonidos: 'audios/Koda_sonidos.mp3',
     tocar: 'audios/Koda_tocar.mp3',
-    detalles: 'audios/Koda_detalles.mp3'
+    detalles: 'audios/Koda_detalles.mp3',
+    pinky: 'audios/pinky.mp3',
+    reni: 'audios/reni.mp3',
+    mumu: 'audios/mumu.mp3',
+    pingu: 'audios/pingu.mp3',
+    detener_actividad: 'audios/detener_actividad.mp3'
   }
 };
 
@@ -1660,6 +1665,7 @@ const COMPANION_AVATARS = [
     variantId: 'avatarVariantBear',
     emoji: '🧸',
     hasBearAudio: true,
+    greetingAudioKey: 'saludo',
     activeLabel: 'Aire acumulado',
     calmLabel: '¡Completamente desinflado!',
     greeting: (name) => `¡Hola ${name}! ¡Qué emoción que estés aquí! Soy Balú 🧸, tu osito compañero de aventuras. ¡Vamos a jugar juntos!`,
@@ -1668,13 +1674,14 @@ const COMPANION_AVATARS = [
   },
   {
     id: 'pinguino',
-    name: 'Pipo Pingüino',
+    name: 'Pingu Pingüino',
     variantId: 'avatarVariantPinguino',
     emoji: '🐧',
     hasBearAudio: false,
+    greetingAudioKey: 'pingu',
     activeLabel: 'Congelado de frío',
     calmLabel: '¡Ya entré en calor!',
-    greeting: (name) => `¡Hola ${name}! Soy Pipo el Pingüino 🐧. Vengo desde el polo sur para acompañarte, jugar y respirar juntos. ¡Qué alegría conocerte!`,
+    greeting: () => '¡Hola! Soy Pingu 🐧. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
     anxietyMsg: "¡Brrr! Sentí tu respiración muy rápida y me quedé congelado como un cubo de hielo 🧊🥶. ¡Ayúdame a derretir el hielo respirando despacito! Sigue el círculo conmigo...",
     calmCompletedMsg: "¡Súper! ¡Ya me descongelé y entré en calor! 🐧☀️ Tu respiración ahora está tranquila y calientita. ¡Gracias por ayudarme!"
   },
@@ -1684,9 +1691,10 @@ const COMPANION_AVATARS = [
     variantId: 'avatarVariantPuerco',
     emoji: '🐷',
     hasBearAudio: false,
+    greetingAudioKey: 'pinky',
     activeLabel: 'Nerviosito',
     calmLabel: '¡Súper relajado!',
-    greeting: (name) => `¡Oink, hola ${name}! Soy Pinky el Puerquito 🐷. Me encanta escuchar tus historias y ayudarte a sentirte en calma. ¡Vamos a divertirnos!`,
+    greeting: () => '¡Hola! Soy Pinky 🐷. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
     anxietyMsg: "¡Oink, oink! Sentí tu respiración un poquito acelerada y mis mejillas se pusieron súper rosaditas 🌸🐷. Vamos a respirar suavecito juntos para relajarnos. Sigue el círculo conmigo...",
     calmCompletedMsg: "¡Oink genial! Ya estoy súper tranquilo y feliz contigo 🐷✨. ¡Respiramos increíble!"
   },
@@ -1696,9 +1704,10 @@ const COMPANION_AVATARS = [
     variantId: 'avatarVariantRana',
     emoji: '🐸',
     hasBearAudio: false,
+    greetingAudioKey: 'reni',
     activeLabel: 'Cachetes inflados',
     calmLabel: '¡Cachetes desinflados!',
-    greeting: (name) => `¡Croac, hola ${name}! Soy Reni la Ranita 🐸. Salté hasta aquí para ser tu amiga de juegos y respirar contigo. ¡A saltar de alegría!`,
+    greeting: () => '¡Hola! Soy Reni 🐸. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
     anxietyMsg: "¡Croac! Sentí que estás respirando muy rápido y se me inflaron muchísimo los cachetes 🐸💨. ¡Mira mis mejillas! Vamos a respirar despacito para desinflarlas. Sigue el círculo conmigo...",
     calmCompletedMsg: "¡Croac, qué alivio! Mis cachetes ya volvieron a la normalidad 🐸💚. ¡Lo hiciste de maravilla!"
   },
@@ -1708,9 +1717,10 @@ const COMPANION_AVATARS = [
     variantId: 'avatarVariantVaca',
     emoji: '🐮',
     hasBearAudio: false,
+    greetingAudioKey: 'mumu',
     activeLabel: 'Rojita y con burbujita',
     calmLabel: '¡Burbujita desinflada!',
-    greeting: (name) => `¡Muuu, hola ${name}! Soy Mumu la Vaquita 🐮. Me da muchísimo gusto acompañarte hoy para platicar y respirar con calma. ¡Juguemos juntos!`,
+    greeting: () => '¡Hola! Soy Mumu 🐮. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
     anxietyMsg: "¡Muuu! Sentí tu respiración muy rápida... ¡me puse rojita y me salió una burbujita en la nariz! 🐮🔴🫧 Vamos a respirar despacito para que se desinfle la burbuja y vuelva mi color normal. Sigue el círculo conmigo...",
     calmCompletedMsg: "¡Muuu, qué bien! Ya se desinfló mi burbujita y volví a mi color normal 🐮🌈. ¡Eres el mejor amigo!"
   }
@@ -2444,17 +2454,12 @@ function applyUserSession(user) {
     // Presentación personalizada según el avatar elegido por el niño
     const companionInfo = getActiveCompanionInfo();
     const greeting = companionInfo.greeting(displayName);
+    const greetingKey = companionInfo.greetingAudioKey || 'saludo';
     DOM.avatarDialogue.textContent = greeting;
     state.lastSpokenText = greeting;
-    if (companionInfo.hasBearAudio) {
-      state.lastAudioKey = 'saludo';
-      state.pendingAutoGreeting = { text: greeting, audioKey: 'saludo' };
-      speakAvatar(greeting, null, 'saludo');
-    } else {
-      state.lastAudioKey = null;
-      state.pendingAutoGreeting = null;
-      speakAvatar(greeting, null, false);
-    }
+    state.lastAudioKey = greetingKey;
+    state.pendingAutoGreeting = { text: greeting, audioKey: greetingKey };
+    speakAvatar(greeting, null, greetingKey);
 
   } else if (user.role === 'parent') {
     DOM.userRoleIcon.textContent = "👨‍👩‍👧‍👦";
@@ -3143,7 +3148,7 @@ function setupEventListeners() {
       const displayName = (state.currentUser && (state.currentUser.nickname || state.currentUser.name)) || 'amigo';
       triggerConfetti();
       const msg = companionInfo.greeting(displayName);
-      speakAvatar(msg, null, companionInfo.hasBearAudio ? 'saludo' : false);
+      speakAvatar(msg, null, companionInfo.greetingAudioKey || 'saludo');
     });
   }
 
@@ -3789,7 +3794,7 @@ function setupEventListeners() {
   // Repetir voz o tocar Compañero
   DOM.btnReplayVoice.addEventListener('click', () => {
     const companionInfo = getActiveCompanionInfo();
-    const audioKey = companionInfo.hasBearAudio ? (state.lastAudioKey || 'saludo') : false;
+    const audioKey = state.lastAudioKey !== undefined ? state.lastAudioKey : (companionInfo.greetingAudioKey || 'saludo');
     speakAvatar(state.lastSpokenText || DOM.avatarDialogue.textContent, null, audioKey);
   });
   DOM.avatarContainer.addEventListener('click', () => {
@@ -3804,7 +3809,7 @@ function setupEventListeners() {
       startGuidedBreathingBiofeedback();
     }
     const companionInfo = getActiveCompanionInfo();
-    const audioKey = companionInfo.hasBearAudio ? (state.lastAudioKey || 'saludo') : false;
+    const audioKey = state.lastAudioKey !== undefined ? state.lastAudioKey : (companionInfo.greetingAudioKey || 'saludo');
     speakAvatar(state.lastSpokenText || DOM.avatarDialogue.textContent, null, audioKey);
   });
 
@@ -4661,7 +4666,8 @@ function initVoiceEngine() {
   const keys = [
     'saludo', 'inflado', 'desinflado', 'tranquilo', 'chat_info',
     'foto_perfil', 'cita', 'nuevo_mensaje',
-    'azul', 'juguemos', 'juguetemascota', 'olor', 'sonidos', 'tocar', 'detalles'
+    'azul', 'juguemos', 'juguetemascota', 'olor', 'sonidos', 'tocar', 'detalles',
+    'pinky', 'reni', 'mumu', 'pingu', 'detener_actividad'
   ];
   keys.forEach(k => {
     const src = getKodaAudioSource(k);
@@ -4679,6 +4685,21 @@ function initVoiceEngine() {
 function detectKodaAudioKey(text) {
   if (!text) return null;
   const t = text.toLowerCase();
+  if (t.includes('detuvimos la actividad') || t.includes('volver a jugar o platicar')) {
+    return 'detener_actividad';
+  }
+  if (t.includes('soy pinky')) {
+    return 'pinky';
+  }
+  if (t.includes('soy reni')) {
+    return 'reni';
+  }
+  if (t.includes('soy mumu')) {
+    return 'mumu';
+  }
+  if (t.includes('soy pingu') || t.includes('soy pipo')) {
+    return 'pingu';
+  }
   if (t.includes('color azul') || t.includes('3 cosas que veas')) {
     return 'azul';
   }
@@ -5384,8 +5405,7 @@ function stopGuidedBreathingBiofeedback(silent = false) {
 
   if (!silent && DOM.avatarDialogue) {
     const msg = "¡Listo! Detuvimos la actividad. Cuando quieras podemos volver a jugar o platicar.";
-    DOM.avatarDialogue.textContent = msg;
-    state.lastSpokenText = msg;
+    speakAvatar(msg, null, 'detener_actividad');
   }
 }
 
