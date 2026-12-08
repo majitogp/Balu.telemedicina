@@ -135,12 +135,20 @@ const DB = {
 
   cloudSaveUser(user) {
     const fdb = this.initFirebase();
-    if (!fdb || !user || !user.id) return;
+    if (!fdb || !user || !user.id) return Promise.resolve(false);
     try {
-      fdb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true })
-        .then(() => console.log("☁️ Usuario guardado en Firestore:", user.id, user.role))
-        .catch(err => this.handleFirestoreError(err, 'guardar usuario'));
-    } catch (e) {}
+      return fdb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true })
+        .then(() => {
+          console.log("☁️ Usuario guardado en Firestore:", user.id, user.role);
+          return true;
+        })
+        .catch(err => {
+          this.handleFirestoreError(err, 'guardar usuario');
+          return false;
+        });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
   },
 
   cloudSaveSession(childId, sessionData) {
@@ -2913,7 +2921,7 @@ function setupEventListeners() {
     });
   }
   if (DOM.formParentRegisterAnotherChild) {
-    DOM.formParentRegisterAnotherChild.addEventListener('submit', (e) => {
+    DOM.formParentRegisterAnotherChild.addEventListener('submit', async (e) => {
       e.preventDefault();
       const parent = state.currentUser;
       if (!parent || parent.role !== 'parent') return;
@@ -2926,6 +2934,10 @@ function setupEventListeners() {
       });
 
       if (res.success) {
+        await Promise.all([
+          DB.cloudSaveUser(res.child),
+          DB.cloudSaveUser(res.parent)
+        ]);
         alert(`✨ ¡${res.child.name} ha sido registrado(a) con éxito!\nClave Médica: ${res.child.pairingCode}\nContraseña: ${res.child.password}\n\nAl ingresar por primera vez, podrá elegir su propio avatar y cómo le gusta que le digan.`);
         DOM.modalParentRegisterAnotherChild.classList.add('hidden');
         DOM.formParentRegisterAnotherChild.reset();
@@ -3597,7 +3609,7 @@ function setupEventListeners() {
   }
 
   if (DOM.formEmailVerification) {
-    DOM.formEmailVerification.addEventListener('submit', (e) => {
+    DOM.formEmailVerification.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.pendingEmailVerification) return;
 
@@ -3618,6 +3630,7 @@ function setupEventListeners() {
       if (pending.role === 'parent') {
         const res = DB.registerParent(pending.data);
         if (res.success) {
+          await DB.cloudSaveUser(res.parent);
           alert(`🎉 ¡Cuenta creada y correo verificado con éxito!\n\nTutor: ${res.parent.fullName}\nCorreo: ${res.parent.email}\nTeléfono: ${res.parent.phone}\n\nAhora registra a tu hijo(a) para vincularlo a tu cuenta y que pueda jugar con Balú.`);
           applyUserSession(res.parent);
           if (DOM.modalParentRegisterAnotherChild) {
@@ -3629,6 +3642,7 @@ function setupEventListeners() {
       } else if (pending.role === 'doctor') {
         const res = DB.registerDoctor(pending.data.name, pending.data.cedula, pending.data.hospital, pending.data.username, pending.data.email, pending.data.password);
         if (res.success) {
+          await DB.cloudSaveUser(res.doctor);
           alert(`¡Bienvenido(a), ${res.doctor.name}!\nTu cuenta médica y correo profesional han sido verificados exitosamente.`);
           applyUserSession(res.doctor);
         } else {

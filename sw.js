@@ -1,7 +1,7 @@
 /**
  * Service Worker para Balú Calma (Soporte PWA e Instalación en Android / iOS)
  */
-const CACHE_NAME = 'balu-calma-v2';
+const CACHE_NAME = 'balu-calma-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
