@@ -81,12 +81,25 @@ const DB = {
   _cloudListenersAttached: false,
   _permissionAlertShown: false,
 
+  _withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject({ code: 'timeout', message: 'Sin respuesta de Firebase' }), ms))
+    ]);
+  },
+
   handleFirestoreError(err, action) {
     console.warn(`⚠️ Error en Firestore (${action}):`, err);
-    if (err && (err.code === 'permission-denied' || String(err).includes('permission-denied')) && !this._permissionAlertShown) {
-      this._permissionAlertShown = true;
-      alert("⚠️ Firebase Firestore bloqueó el guardado por permisos ('permission-denied').\n\nEn Firebase Console -> Firestore Database -> Reglas, asegúrate de permitir lectura/escritura (allow read, write: if true; en modo prueba) y publica las reglas.");
-    }
+    if (this._permissionAlertShown) return;
+    this._permissionAlertShown = true;
+    setTimeout(() => { this._permissionAlertShown = false; }, 30000);
+    const code = (err && err.code) || 'desconocido';
+    let ayuda = 'Abre la consola del navegador (F12) para ver más detalle.';
+    if (code === 'permission-denied') ayuda = "Firebase Console -> Firestore Database -> Reglas: permite lectura/escritura y pulsa Publicar.";
+    else if (code === 'not-found' || code === 'failed-precondition') ayuda = "Es probable que la base Firestore no esté creada en Firebase Console.";
+    else if (code === 'unavailable' || code === 'timeout') ayuda = "Este dispositivo no logra comunicarse con Firebase (revisa internet; algunas redes de escuela/trabajo, VPN, antivirus o bloqueadores impiden firestore.googleapis.com). Tu cuenta NO quedó en la nube: los demás dispositivos no la verán.";
+    else if (code === 'invalid-argument' || code === 'resource-exhausted') ayuda = "El documento tiene un formato o tamaño no válido para Firestore.";
+    alert("⚠️ No se pudo sincronizar con Firebase (" + action + ").\nCódigo: " + code + "\n\n" + ayuda);
   },
 
   initFirebase() {
@@ -97,6 +110,10 @@ const DB = {
           firebase.initializeApp(FIREBASE_CONFIG);
         }
         firestoreDb = firebase.firestore();
+        try {
+          // Evita fallos en redes/navegadores que bloquean el streaming (WebChannel) de Firestore
+          firestoreDb.settings({ experimentalForceLongPolling: true, ignoreUndefinedProperties: true, merge: true });
+        } catch (se) { console.warn("⚠️ No se pudieron aplicar ajustes de Firestore:", se); }
         console.log("☁️ Firebase Cloud Firestore conectado (proyecto:", FIREBASE_CONFIG.projectId, ")");
       }
     } catch (e) {
@@ -109,7 +126,7 @@ const DB = {
     const fdb = this.initFirebase();
     if (!fdb) return false;
     try {
-      const [uSnap, sSnap, lSnap, nSnap, aSnap, pSnap, cSnap] = await Promise.all([
+      const [uSnap, sSnap, lSnap, nSnap, aSnap, pSnap, cSnap] = await this._withTimeout(Promise.all([
         fdb.collection('users').get(),
         fdb.collection('sessions').get(),
         fdb.collection('doctor_links').get(),
@@ -117,7 +134,7 @@ const DB = {
         fdb.collection('appointments').get(),
         fdb.collection('post_its').get(),
         fdb.collection('chat_messages').get()
-      ]);
+      ]), 10000);
       this.applyUsersSnapshot(uSnap);
       this.applySessionsSnapshot(sSnap);
       this.applyLinksSnapshot(lSnap);
@@ -137,7 +154,7 @@ const DB = {
     const fdb = this.initFirebase();
     if (!fdb || !user || !user.id) return Promise.resolve(false);
     try {
-      return fdb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true })
+      return this._withTimeout(fdb.collection('users').doc(String(user.id)).set(JSON.parse(JSON.stringify(user)), { merge: true }), 12000)
         .then(() => {
           console.log("☁️ Usuario guardado en Firestore:", user.id, user.role);
           return true;
@@ -455,7 +472,7 @@ const DB = {
     const fdb = this.initFirebase();
     if (fdb) {
       try {
-        const [uSnap, sSnap, lSnap, nSnap, aSnap, pSnap, cSnap] = await Promise.all([
+        const [uSnap, sSnap, lSnap, nSnap, aSnap, pSnap, cSnap] = await this._withTimeout(Promise.all([
           fdb.collection('users').get(),
           fdb.collection('sessions').get(),
           fdb.collection('doctor_links').get(),
@@ -463,7 +480,7 @@ const DB = {
           fdb.collection('appointments').get(),
           fdb.collection('post_its').get(),
           fdb.collection('chat_messages').get()
-        ]);
+        ]), 10000);
         this.applyUsersSnapshot(uSnap);
         this.applySessionsSnapshot(sSnap);
         this.applyLinksSnapshot(lSnap);
@@ -474,7 +491,9 @@ const DB = {
         console.log("☁️ Datos sincronizados desde Cloud Firestore:", uSnap.size, "usuarios,", sSnap.size, "sesiones.");
         this.attachCloudListeners();
       } catch (err) {
-        console.warn("⚠️ Error al sincronizar estado inicial con Firestore:", err);
+        this.handleFirestoreError(err, 'lectura inicial');
+        // Aun sin lectura inicial, los listeners en tiempo real traerán los datos cuando haya conexión
+        this.attachCloudListeners();
       }
     }
 
