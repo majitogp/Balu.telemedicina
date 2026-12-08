@@ -35,7 +35,15 @@ const CONFIG_VOZ_INFANTIL = {
     reni: 'audios/reni.mp3',
     mumu: 'audios/mumu.mp3',
     pingu: 'audios/pingu.mp3',
-    detener_actividad: 'audios/detener_actividad.mp3'
+    detener_actividad: 'audios/detener_actividad.mp3',
+    congelado: 'audios/congelado.mp3',
+    descongelado: 'audios/descongelado.mp3',
+    mejillas_rosadas: 'audios/mejillas_rosadas.mp3',
+    celebracion: 'audios/celebración.mp3',
+    croacestres: 'audios/croacestres.mp3',
+    croacalivio: 'audios/croacalivio.mp3',
+    vacaestres: 'audios/vacaestres.mp3',
+    vacaaliviada: 'audios/vacaaliviada.mp3'
   }
 };
 
@@ -213,23 +221,31 @@ const DB = {
   },
 
   async cloudFindChildByPairingCode(code) {
-    if (!firestoreDb || !code) return null;
+    const fdb = this.initFirebase();
+    if (!fdb || !code) return null;
     try {
-      const snap = await firestoreDb.collection('users')
-        .where('role', '==', 'child')
-        .where('pairingCode', '==', code.toUpperCase())
-        .limit(1)
+      const cleanCode = code.trim().toUpperCase();
+      const snap = await fdb.collection('users')
+        .where('pairingCode', '==', cleanCode)
+        .limit(5)
         .get();
       if (!snap.empty) {
-        const child = snap.docs[0].data();
-        const users = this.getUsers();
-        const idx = users.findIndex(u => u.id === child.id);
-        if (idx >= 0) users[idx] = child;
-        else users.push(child);
-        localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
-        return child;
+        const docMatch = snap.docs.map(d => d.data()).find(u => u && u.role === 'child');
+        if (docMatch) {
+          const users = this.getUsers();
+          const idx = users.findIndex(u => u.id === docMatch.id);
+          if (idx >= 0) users[idx] = docMatch;
+          else users.push(docMatch);
+          localStorage.setItem(this.KEYS.USERS, JSON.stringify(users));
+          return docMatch;
+        }
       }
-    } catch (e) {}
+      await this.syncFromCloud();
+      const refreshed = this.getUsers().find(u => u.role === 'child' && u.pairingCode && u.pairingCode.toUpperCase() === cleanCode);
+      return refreshed || null;
+    } catch (e) {
+      this.handleFirestoreError(e, 'buscar paciente por clave');
+    }
     return null;
   },
 
@@ -1666,6 +1682,8 @@ const COMPANION_AVATARS = [
     emoji: '🧸',
     hasBearAudio: true,
     greetingAudioKey: 'saludo',
+    anxietyAudioKey: 'inflado',
+    calmAudioKey: 'desinflado',
     activeLabel: 'Aire acumulado',
     calmLabel: '¡Completamente desinflado!',
     greeting: (name) => `¡Hola ${name}! ¡Qué emoción que estés aquí! Soy Balú 🧸, tu osito compañero de aventuras. ¡Vamos a jugar juntos!`,
@@ -1679,6 +1697,8 @@ const COMPANION_AVATARS = [
     emoji: '🐧',
     hasBearAudio: false,
     greetingAudioKey: 'pingu',
+    anxietyAudioKey: 'congelado',
+    calmAudioKey: 'descongelado',
     activeLabel: 'Congelado de frío',
     calmLabel: '¡Ya entré en calor!',
     greeting: () => '¡Hola! Soy Pingu 🐧. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
@@ -1692,6 +1712,8 @@ const COMPANION_AVATARS = [
     emoji: '🐷',
     hasBearAudio: false,
     greetingAudioKey: 'pinky',
+    anxietyAudioKey: 'mejillas_rosadas',
+    calmAudioKey: 'celebracion',
     activeLabel: 'Nerviosito',
     calmLabel: '¡Súper relajado!',
     greeting: () => '¡Hola! Soy Pinky 🐷. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
@@ -1705,6 +1727,8 @@ const COMPANION_AVATARS = [
     emoji: '🐸',
     hasBearAudio: false,
     greetingAudioKey: 'reni',
+    anxietyAudioKey: 'croacestres',
+    calmAudioKey: 'croacalivio',
     activeLabel: 'Cachetes inflados',
     calmLabel: '¡Cachetes desinflados!',
     greeting: () => '¡Hola! Soy Reni 🐸. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
@@ -1718,6 +1742,8 @@ const COMPANION_AVATARS = [
     emoji: '🐮',
     hasBearAudio: false,
     greetingAudioKey: 'mumu',
+    anxietyAudioKey: 'vacaestres',
+    calmAudioKey: 'vacaaliviada',
     activeLabel: 'Rojita y con burbujita',
     calmLabel: '¡Burbujita desinflada!',
     greeting: () => '¡Hola! Soy Mumu 🐮. Tu compañero de juegos. ¡Vamos a jugar juntos! Haz clic en "Vamos a jugar" o "Cuéntame" para empezar.',
@@ -4667,7 +4693,9 @@ function initVoiceEngine() {
     'saludo', 'inflado', 'desinflado', 'tranquilo', 'chat_info',
     'foto_perfil', 'cita', 'nuevo_mensaje',
     'azul', 'juguemos', 'juguetemascota', 'olor', 'sonidos', 'tocar', 'detalles',
-    'pinky', 'reni', 'mumu', 'pingu', 'detener_actividad'
+    'pinky', 'reni', 'mumu', 'pingu', 'detener_actividad',
+    'congelado', 'descongelado', 'mejillas_rosadas', 'celebracion',
+    'croacestres', 'croacalivio', 'vacaestres', 'vacaaliviada'
   ];
   keys.forEach(k => {
     const src = getKodaAudioSource(k);
@@ -4699,6 +4727,30 @@ function detectKodaAudioKey(text) {
   }
   if (t.includes('soy pingu') || t.includes('soy pipo')) {
     return 'pingu';
+  }
+  if (t.includes('cubo de hielo') || t.includes('quedé congelado') || t.includes('derretir el hielo')) {
+    return 'congelado';
+  }
+  if (t.includes('ya me descongelé') || t.includes('entré en calor')) {
+    return 'descongelado';
+  }
+  if (t.includes('oink, oink') || t.includes('súper rosaditas')) {
+    return 'mejillas_rosadas';
+  }
+  if (t.includes('oink genial') || t.includes('respiramos increíble')) {
+    return 'celebracion';
+  }
+  if (t.includes('inflaron muchísimo los cachetes') || t.includes('mira mis mejillas')) {
+    return 'croacestres';
+  }
+  if (t.includes('croac, qué alivio') || t.includes('volvieron a la normalidad')) {
+    return 'croacalivio';
+  }
+  if (t.includes('puse rojita') || t.includes('burbujita en la nariz')) {
+    return 'vacaestres';
+  }
+  if (t.includes('desinfló mi burbujita') || t.includes('volví a mi color normal')) {
+    return 'vacaaliviada';
   }
   if (t.includes('color azul') || t.includes('3 cosas que veas')) {
     return 'azul';
@@ -5133,15 +5185,15 @@ function finishAudioAnalysisAndSave(pcmData, sr, duration, sourceNote = 'Sesión
     setAvatarState('inflated');
     setGuidedGameButtons(true);
     const msg = companionInfo.anxietyMsg;
-    const waitMs = companionInfo.hasBearAudio ? 500 : 2500;
+    const anxietyKey = companionInfo.anxietyAudioKey || 'inflado';
     speakAvatar(msg, () => {
       if (state.breathingCancelled) return;
       state.breathingDelayTimer = setTimeout(() => {
         state.breathingDelayTimer = null;
         if (state.breathingCancelled) return;
         startGuidedBreathingBiofeedback();
-      }, waitMs);
-    }, companionInfo.hasBearAudio ? 'inflado' : false);
+      }, 500);
+    }, anxietyKey);
   } else {
     setAvatarState('happy');
     const msg = "¡Qué bien! Tu respiración está en un ritmo genial y muy tranquilo 🌈. ¡Hiciste un trabajo fantástico!";
@@ -5444,9 +5496,10 @@ function startGuidedBreathingBiofeedback() {
       setGuidedGameButtons(false);
 
       const companionInfo = getActiveCompanionInfo();
+      const calmKey = companionInfo.calmAudioKey || 'desinflado';
       speakAvatar(companionInfo.calmCompletedMsg, () => {
         triggerConfetti();
-      }, companionInfo.hasBearAudio ? 'desinflado' : false);
+      }, calmKey);
       return;
     }
 
